@@ -1,3 +1,4 @@
+import { currentOwner } from "../owner";
 import { sql } from "@vercel/postgres";
 import { unstable_noStore as noStore } from "next/cache";
 import type { Product } from "./types";
@@ -21,7 +22,7 @@ function rowToProduct(row: Record<string, unknown>): Product {
 
 export async function listProducts(): Promise<Product[]> {
   noStore(); // Sorgu sonuçları Next.js veri önbelleğine alınmasın.
-  const { rows } = await sql`SELECT * FROM products ORDER BY id`;
+  const { rows } = await sql`SELECT * FROM products WHERE owner_id = ${currentOwner()} ORDER BY id`;
   return rows.map((r) => rowToProduct(r as Record<string, unknown>));
 }
 
@@ -31,7 +32,7 @@ export async function listProductsResilient(): Promise<Product[]> {
   const primary = await listProducts();
   if (primary.length > 0) return primary;
 
-  const { rows: idRows } = await sql`SELECT id FROM products ORDER BY id`;
+  const { rows: idRows } = await sql`SELECT id FROM products WHERE owner_id = ${currentOwner()} ORDER BY id`;
   if (idRows.length > 0) {
     const loaded: Product[] = [];
     for (const row of idRows) {
@@ -55,7 +56,7 @@ export async function listProductsResilient(): Promise<Product[]> {
       notify_cooldown_until,
       target_drop_percent,
       baseline_price
-    FROM products
+    FROM products WHERE owner_id = ${currentOwner()}
     ORDER BY id
   `;
   return rows.map((r) => rowToProduct(r as Record<string, unknown>));
@@ -63,7 +64,7 @@ export async function listProductsResilient(): Promise<Product[]> {
 
 export async function getProduct(id: number): Promise<Product | null> {
   noStore(); // Sorgu sonuçları Next.js veri önbelleğine alınmasın.
-  const { rows } = await sql`SELECT * FROM products WHERE id = ${id}`;
+  const { rows } = await sql`SELECT * FROM products WHERE owner_id = ${currentOwner()} AND id = ${id}`;
   if (!rows.length) return null;
   return rowToProduct(rows[0] as Record<string, unknown>);
 }
@@ -79,8 +80,8 @@ export async function addProduct(
 ): Promise<Product> {
   noStore(); // Sorgu sonuçları Next.js veri önbelleğine alınmasın.
   const { rows } = await sql`
-    INSERT INTO products (url, site, target_price, target_drop_percent, baseline_price)
-    VALUES (
+    INSERT INTO products (owner_id, url, site, target_price, target_drop_percent, baseline_price)
+    VALUES (${currentOwner()},
       ${url},
       ${site},
       ${targetPrice},
@@ -94,13 +95,13 @@ export async function addProduct(
 
 export async function removeProduct(id: number): Promise<boolean> {
   noStore(); // Sorgu sonuçları Next.js veri önbelleğine alınmasın.
-  const { rowCount } = await sql`DELETE FROM products WHERE id = ${id}`;
+  const { rowCount } = await sql`DELETE FROM products WHERE owner_id = ${currentOwner()} AND id = ${id}`;
   return (rowCount ?? 0) > 0;
 }
 
 export async function countProducts(): Promise<number> {
   noStore(); // Sorgu sonuçları Next.js veri önbelleğine alınmasın.
-  const { rows } = await sql`SELECT COUNT(*)::int AS c FROM products`;
+  const { rows } = await sql`SELECT COUNT(*)::int AS c FROM products WHERE owner_id = ${currentOwner()}`;
   return Number(rows[0]?.c ?? 0);
 }
 
@@ -133,7 +134,7 @@ export async function productDbStats(
 ): Promise<ProductDbStats> {
   noStore(); // Sorgu sonuçları Next.js veri önbelleğine alınmasın.
   const { rows: statsRows } = await sql`
-    SELECT COUNT(*)::int AS c, MAX(last_checked_at) AS t FROM products
+    SELECT COUNT(*)::int AS c, MAX(last_checked_at) AS t FROM products WHERE owner_id = ${currentOwner()}
   `;
   const row = statsRows[0] as Record<string, unknown> | undefined;
   const count = Number(row?.c ?? 0);
@@ -156,7 +157,7 @@ function formatTimestamptz(value: unknown): string | null {
 
 export async function latestCheckTime(): Promise<string | null> {
   noStore(); // Sorgu sonuçları Next.js veri önbelleğine alınmasın.
-  const { rows } = await sql`SELECT MAX(last_checked_at) AS t FROM products`;
+  const { rows } = await sql`SELECT MAX(last_checked_at) AS t FROM products WHERE owner_id = ${currentOwner()}`;
   return formatTimestamptz(rows[0]?.t);
 }
 
@@ -182,7 +183,7 @@ export async function updateAfterCheck(
         notify_cooldown_until
       ),
       baseline_price = COALESCE(${data.baseline_price ?? null}, baseline_price)
-    WHERE id = ${productId}
+    WHERE owner_id = ${currentOwner()} AND id = ${productId}
   `;
 }
 
@@ -207,7 +208,7 @@ export async function updateProductTargets(
         THEN last_price
         ELSE baseline_price
       END
-    WHERE id = ${id}
+    WHERE owner_id = ${currentOwner()} AND id = ${id}
     RETURNING *
   `;
   if (!rows.length) return null;
