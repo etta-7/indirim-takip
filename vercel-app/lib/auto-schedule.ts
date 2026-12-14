@@ -2,6 +2,7 @@ import { sql } from "@vercel/postgres";
 import { listProductsResilient, productDbStats } from "./db/products";
 import { checkAllPrices } from "./price-checker";
 
+import { currentOwner } from "./owner";
 const LOCK_KEY = 9142277;
 const DEFAULT_MAX_AGE_MS = 28 * 60 * 1000;
 
@@ -39,7 +40,7 @@ export async function runCheckIfStale(
     return { status: "skipped", product_count };
   }
 
-  const { rows } = await sql`SELECT pg_try_advisory_lock(${LOCK_KEY}) AS locked`;
+  const { rows } = await sql`SELECT pg_try_advisory_lock(${LOCK_KEY + currentOwner() - 1}) AS locked`;
   const locked = Boolean(rows[0]?.locked);
   if (!locked) {
     return { status: "locked", product_count };
@@ -69,6 +70,6 @@ export async function runCheckIfStale(
       latest_check: maxLastCheckedAt(reloaded),
     };
   } finally {
-    await sql`SELECT pg_advisory_unlock(${LOCK_KEY})`;
+    await sql`SELECT pg_advisory_unlock(${LOCK_KEY + currentOwner() - 1})`;
   }
 }
