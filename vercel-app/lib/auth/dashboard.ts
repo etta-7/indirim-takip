@@ -1,3 +1,4 @@
+import { withOwner } from "../owner";
 import { getDashboardToken } from "../env";
 import { NextRequest } from "next/server";
 
@@ -11,12 +12,20 @@ export function extractDashboardToken(req: NextRequest): string | null {
   return null;
 }
 
-export function requireDashboardToken(req: NextRequest): boolean {
+export function dashboardOwner(req: NextRequest): 1 | 2 | null {
   const token = extractDashboardToken(req);
-  if (!token) return false;
+  if (!token) return null;
   try {
-    return token === getDashboardToken();
+    if (token === getDashboardToken()) return 1;
+    if (token === process.env.DASHBOARD_TOKEN_2?.trim()) return 2;
   } catch {
-    return false;
+    return null;
   }
+  return null;
 }
+
+export function requireDashboardToken(req: NextRequest): boolean {
+  return dashboardOwner(req) !== null;
+}
+
+export { withOwner };
