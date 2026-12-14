@@ -13,10 +13,11 @@ import { sendTelegramMessage } from "./telegram-api";
 
 const NOTIFY_COOLDOWN_HOURS = 24;
 
-let lastRun: Date | null = null;
+import { currentOwner } from "./owner";
+const lastRuns = new Map<number, Date>();
 
 export function getLastRun(): Date | null {
-  return lastRun;
+  return lastRuns.get(currentOwner()) ?? null;
 }
 
 function parseIso(ts: string | null): Date | null {
@@ -89,7 +90,7 @@ async function checkProduct(product: Product, userAgent: string): Promise<void> 
 
   if (product.baseline_price == null) baselineUpdate = result.price;
 
-  if ((absHit || pctHit) && !onCooldown) {
+  if (currentOwner() === 1 && (absHit || pctHit) && !onCooldown) {
     if (absHit) await sendAbsoluteAlert(product, result.title, oldPrice, result.price);
     if (pctHit) {
       const drop = percentDropFromBaseline(baseline, result.price);
@@ -124,6 +125,6 @@ export async function checkAllPrices(existing?: Product[]): Promise<{ ok: number
       console.error(`Ürün kontrol hatası id=${product.id}`, e);
     }
   }
-  lastRun = new Date();
+  lastRuns.set(currentOwner(), new Date());
   return { ok, failed };
 }
